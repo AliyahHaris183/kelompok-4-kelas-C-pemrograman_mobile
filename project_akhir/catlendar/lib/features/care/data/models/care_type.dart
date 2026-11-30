@@ -1,4 +1,4 @@
-/// Nilai care_type pada ERD: bath, flea, fungal, vet_visit, vaccination, custom.
+/// Nilai care_type on ERD: bath, flea, fungal, vet_visit, vaccination, custom.
 enum CareType {
   bath('bath'),
   flea('flea'),

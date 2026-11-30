@@ -1,6 +1,6 @@
 import 'package:catlendar/features/care/data/models/care_type.dart';
 
-/// Satu baris pada layar Let's schedule (satu jenis perawatan berikutnya).
+/// Satu baris on layar Let's schedule (satu jenis perawatan berikutnya).
 class ScheduleInput {
   const ScheduleInput({
     required this.careType,
@@ -13,7 +13,7 @@ class ScheduleInput {
   final DateTime nextDate;
 }
 
-/// Satu baris pada layar Fill in grooming details (riwayat yang sudah dilakukan).
+/// Satu baris on layar Fill in grooming details (riwayat yang sudah dilakukan).
 class PastCareInput {
   const PastCareInput({
     required this.careType,

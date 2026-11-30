@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:catlendar/features/care/data/models/care_type.dart';
 
-/// Label jenis perawatan untuk layar dan notifikasi (sesuai desain Figma).
+/// Label jenis perawatan for layar dan notifikasi (sesuai desain Figma).
 String careTypeLabel(CareType type, {String? customName}) {
   return switch (type) {
     CareType.bath => 'Bath',
@@ -27,7 +27,7 @@ String reminderLabel(String value) {
   };
 }
 
-/// Ikon per jenis perawatan untuk kolom tanggal (mendekati ikon Figma).
+/// Ikon per jenis perawatan for kolom tanggal (mendekati ikon Figma).
 IconData careTypeIcon(CareType type) {
   return switch (type) {
     CareType.bath => Icons.shower_outlined,

@@ -21,7 +21,7 @@ abstract class CareRecordRepository {
 
   Stream<List<CareRecord>> watchRecordsByOwner(String ownerId);
 
-  /// Aktivitas terakhir untuk satu jenis perawatan (performed_date terbesar), atau null.
+  /// Aktivitas terakhir for satu jenis perawatan (performed_date terbesar), atau null.
   Future<CareRecord?> getLatestRecord({
     required String ownerId,
     required String catId,
@@ -29,7 +29,7 @@ abstract class CareRecordRepository {
     String? customName,
   });
 
-  /// True jika sudah ada riwayat untuk jenis dan tanggal yang sama (mencegah duplikasi FR-45).
+  /// True jika sudah ada riwayat for jenis dan tanggal yang sama (mencegah duplikasi FR-45).
   Future<bool> hasRecordOn({
     required String ownerId,
     required String catId,

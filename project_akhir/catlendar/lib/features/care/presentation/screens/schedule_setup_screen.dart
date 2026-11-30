@@ -47,32 +47,8 @@ class _ScheduleSetupScreenState extends ConsumerState<ScheduleSetupScreen> {
   };
   final TextEditingController _customName = TextEditingController();
   DateTime? _customDate;
-  ReminderOption _reminder = ReminderOption.aWeek;
+  final Set<ReminderOption> _selectedReminders = {ReminderOption.aWeek};
   bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _prefill());
-  }
-
-  Future<void> _prefill() async {
-    final existing = await ref.read(schedulesByCatProvider(widget.catId).future);
-    if (!mounted) return;
-    final active = existing.where((s) => s.isActive).toList();
-    if (active.isEmpty) return;
-    setState(() {
-      for (final schedule in active) {
-        if (schedule.careType == CareType.custom) {
-          _customName.text = schedule.customName ?? '';
-          _customDate = schedule.nextDate;
-        } else if (_dates.containsKey(schedule.careType)) {
-          _dates[schedule.careType] = schedule.nextDate;
-        }
-      }
-      _reminder = active.first.reminderOption;
-    });
-  }
 
   @override
   void dispose() {
@@ -80,7 +56,93 @@ class _ScheduleSetupScreenState extends ConsumerState<ScheduleSetupScreen> {
     super.dispose();
   }
 
-  DateTime _firstAllowed() => AppDateUtils.dateOnly(DateTime.now());
+  int _requiredDays(ReminderOption option) {
+    switch (option) {
+      case ReminderOption.aWeek:
+        return 7;
+      case ReminderOption.threeDays:
+        return 3;
+      case ReminderOption.oneDay:
+        return 1;
+      case ReminderOption.dDay:
+      case ReminderOption.none:
+        return 0;
+    }
+  }
+
+  int? _minSelectedDaysAhead() {
+    final today = AppDateUtils.dateOnly(DateTime.now());
+    final selected = <DateTime>[
+      for (final d in _dates.values)
+        if (d != null) AppDateUtils.dateOnly(d),
+      if (_customDate != null) AppDateUtils.dateOnly(_customDate!),
+    ];
+    if (selected.isEmpty) return null;
+    selected.sort();
+    return selected.first.difference(today).inDays;
+  }
+
+  bool _isReminderAllowed(ReminderOption option) {
+    final minDays = _minSelectedDaysAhead();
+    if (minDays == null) return true;
+    return minDays >= _requiredDays(option);
+  }
+
+  void _syncRemindersWithDates() {
+    if (_selectedReminders.contains(ReminderOption.none)) {
+      _selectedReminders
+        ..clear()
+        ..add(ReminderOption.none);
+      return;
+    }
+    _selectedReminders.removeWhere((opt) => !_isReminderAllowed(opt));
+    if (_selectedReminders.isEmpty) {
+      const priority = [
+        ReminderOption.aWeek,
+        ReminderOption.threeDays,
+        ReminderOption.oneDay,
+        ReminderOption.dDay,
+        ReminderOption.none,
+      ];
+      for (final opt in priority) {
+        if (_isReminderAllowed(opt)) {
+          _selectedReminders.add(opt);
+          break;
+        }
+      }
+    }
+  }
+
+  void _toggleReminder(ReminderOption option, bool? checked) {
+    final isChecked = checked ?? false;
+    setState(() {
+      if (option == ReminderOption.none) {
+        if (isChecked) {
+          _selectedReminders
+            ..clear()
+            ..add(ReminderOption.none);
+        } else {
+          _selectedReminders.remove(ReminderOption.none);
+          _syncRemindersWithDates();
+        }
+        return;
+      }
+
+      if (!_isReminderAllowed(option)) return;
+      _selectedReminders.remove(ReminderOption.none);
+      if (isChecked) {
+        _selectedReminders.add(option);
+      } else {
+        _selectedReminders.remove(option);
+        if (_selectedReminders.isEmpty) {
+          _selectedReminders.add(ReminderOption.none);
+        }
+      }
+    });
+  }
+
+  DateTime _firstAllowed() =>
+      AppDateUtils.dateOnly(DateTime.now()).add(const Duration(days: 1));
 
   DateTime _lastAllowed() => DateTime(DateTime.now().year + 3, 12, 31);
 
@@ -99,7 +161,7 @@ class _ScheduleSetupScreenState extends ConsumerState<ScheduleSetupScreen> {
   Future<void> _save(String catName) async {
     final name = _customName.text.trim();
     if (_customDate != null && name.isEmpty) {
-      _snack('Nama custom event wajib diisi.');
+      _snack('Custom event name is required.');
       return;
     }
 
@@ -115,26 +177,27 @@ class _ScheduleSetupScreenState extends ConsumerState<ScheduleSetupScreen> {
         ),
     ];
 
+    final reminderList = _selectedReminders.contains(ReminderOption.none)
+        ? const [ReminderOption.none]
+        : _selectedReminders.toList();
+
     setState(() => _saving = true);
-    final result = await ref
-        .read(careActionControllerProvider.notifier)
-        .saveSchedules(
-          catId: widget.catId,
-          catName: catName,
-          inputs: inputs,
-          reminder: _reminder,
-        );
-    if (!mounted) return;
-    setState(() => _saving = false);
+    late final ScheduleSaveResult result;
+    try {
+      result = await ref.read(careActionControllerProvider.notifier).saveSchedules(catId: widget.catId, catName: catName, inputs: inputs, reminders: reminderList);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
 
     switch (result) {
       case ScheduleSaved(:final savedCount, :final remindersScheduled, :final reminderDenied):
+        final hasReminder = !reminderList.contains(ReminderOption.none);
         final notes = <String>[
-          '$savedCount jadwal tersimpan.',
+          '$savedCount schedule(s) saved.',
           if (reminderDenied)
-            'Izin notifikasi ditolak, pengingat tidak dijadwalkan.'
-          else if (_reminder != ReminderOption.none)
-            '$remindersScheduled pengingat dijadwalkan.',
+            'Notification permission denied; reminders were not scheduled.'
+          else if (hasReminder)
+            '$remindersScheduled reminder(s) scheduled.',
         ];
         _snack(notes.join(' '));
         _handleBack();
@@ -160,7 +223,7 @@ class _ScheduleSetupScreenState extends ConsumerState<ScheduleSetupScreen> {
     return Padding(
       padding: const EdgeInsets.only(top: 4, left: 16),
       child: Text(
-        'Tanggal ini hari libur: ${match.name}. Jadwal tetap bisa disimpan.',
+        'This date is a holiday: ${match.name}. The schedule can still be saved.',
         style: TextStyle(
           color: Theme.of(context).colorScheme.error,
           fontSize: 12,
@@ -177,12 +240,13 @@ class _ScheduleSetupScreenState extends ConsumerState<ScheduleSetupScreen> {
   Widget _body(BuildContext context) {
     final theme = Theme.of(context);
     final cat = ref.watch(catByIdProvider(widget.catId)).value;
-    final catName = cat?.name ?? 'kucing';
+    final catName = cat?.name ?? 'your cat';
+    final isNoneSelected = _selectedReminders.contains(ReminderOption.none);
 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Kembali',
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back),
           onPressed: _handleBack,
         ),
@@ -232,34 +296,78 @@ class _ScheduleSetupScreenState extends ConsumerState<ScheduleSetupScreen> {
                     firstDate: _firstAllowed(),
                     lastDate: _lastAllowed(),
                   );
-                  if (picked != null) setState(() => _dates[type] = picked);
+                  if (picked != null) {
+                    setState(() {
+                      _dates[type] = picked;
+                      _syncRemindersWithDates();
+                    });
+                  }
                 },
-                onClear: () => setState(() => _dates[type] = null),
+                onClear: () => setState(() {
+                  _dates[type] = null;
+                  _syncRemindersWithDates();
+                }),
               ),
               _holidayNotice(_dates[type]),
               const SizedBox(height: 12),
             ],
-            TextField(
-              controller: _customName,
-              decoration: const InputDecoration(
-                hintText: 'Next custom event (nama kegiatan)',
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0xFFD0D0D0)),
               ),
-            ),
-            const SizedBox(height: 12),
-            CareDateField(
-              label: 'Next custom event',
-              icon: careTypeIcon(CareType.custom),
-              value: _customDate,
-              onPick: () async {
-                final picked = await pickCareDate(
-                  context,
-                  initial: _customDate,
-                  firstDate: _firstAllowed(),
-                  lastDate: _lastAllowed(),
-                );
-                if (picked != null) setState(() => _customDate = picked);
-              },
-              onClear: () => setState(() => _customDate = null),
+              child: Row(
+                children: [
+                  Icon(careTypeIcon(CareType.custom), size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _customName,
+                      decoration: const InputDecoration(
+                        hintText: 'Next custom event (activity name)',
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(vertical: 10),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final picked = await pickCareDate(
+                        context,
+                        initial: _customDate,
+                        firstDate: _firstAllowed(),
+                        lastDate: _lastAllowed(),
+                      );
+                      if (picked != null) {
+                        setState(() {
+                          _customDate = picked;
+                          _syncRemindersWithDates();
+                        });
+                      }
+                    },
+                    child: Text(
+                      _customDate == null
+                          ? 'Pick date'
+                          : AppDateUtils.formatDate(_customDate!),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  if (_customDate != null)
+                    IconButton(
+                      tooltip: 'Clear date',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() {
+                        _customDate = null;
+                        _syncRemindersWithDates();
+                      }),
+                    ),
+                ],
+              ),
             ),
             _holidayNotice(_customDate),
             const SizedBox(height: 24),
@@ -267,21 +375,31 @@ class _ScheduleSetupScreenState extends ConsumerState<ScheduleSetupScreen> {
               'Remind me?',
               style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
-            RadioGroup<ReminderOption>(
-              groupValue: _reminder,
-              onChanged: (value) {
-                if (value != null) setState(() => _reminder = value);
-              },
-              child: Column(
-                children: [
-                  for (final option in ReminderOption.values)
-                    RadioListTile<ReminderOption>(
-                      value: option,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(reminderLabel(option.value)),
-                    ),
-                ],
-              ),
+            const SizedBox(height: 4),
+            Column(
+              children: [
+                for (final option in ReminderOption.values)
+                  Builder(
+                    builder: (context) {
+                      final isNone = option == ReminderOption.none;
+                      final allowed = _isReminderAllowed(option);
+                      final enabled = isNone ? true : (!isNoneSelected && allowed);
+                      final checked = _selectedReminders.contains(option);
+                      return CheckboxListTile(
+                        value: checked,
+                        onChanged: enabled ? (val) => _toggleReminder(option, val) : null,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          reminderLabel(option.value),
+                          style: TextStyle(
+                            color: enabled ? CareTheme.ink : Colors.grey.shade400,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
             ),
             const SizedBox(height: 24),
             FilledButton(

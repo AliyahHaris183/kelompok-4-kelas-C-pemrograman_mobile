@@ -23,6 +23,7 @@ import 'package:catlendar/features/care/domain/care_inputs.dart';
 import 'package:catlendar/features/care/domain/reminder_planner.dart';
 import 'package:catlendar/features/care/domain/repositories/care_record_repository.dart';
 import 'package:catlendar/features/care/domain/repositories/schedule_repository.dart';
+import 'package:catlendar/features/care/data/models/care_type.dart';
 import 'package:catlendar/features/care/presentation/utils/care_labels.dart';
 
 final careRecordRepositoryProvider = Provider<CareRecordRepository>(
@@ -77,8 +78,22 @@ final schedulesByCatProvider = StreamProvider.family<List<Schedule>, String>((
       .watchSchedulesByCat(ownerId: ownerId, catId: catId);
 });
 
-const String _sessionMessage = 'Sesi login tidak ditemukan. Silakan login ulang.';
-const String _reminderTitle = 'Pengingat perawatan Catlendar';
+final class _MissedScheduleIdsNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => <String>{};
+
+  void add(String scheduleId) {
+    state = {...state, scheduleId};
+  }
+}
+
+final missedScheduleIdsProvider =
+    NotifierProvider<_MissedScheduleIdsNotifier, Set<String>>(
+  _MissedScheduleIdsNotifier.new,
+);
+
+const String _sessionMessage = 'Login session not found. Please log in again.';
+const String _reminderTitle = 'Catlendar Care Reminder';
 
 final class CareActionController extends AsyncNotifier<void> {
   @override
@@ -96,7 +111,7 @@ final class CareActionController extends AsyncNotifier<void> {
     for (final input in inputs) {
       if (AppDateUtils.isBeforeDay(today, input.performedDate)) {
         return '${careTypeLabel(input.careType, customName: input.customName)}: '
-            'tanggal tidak boleh di masa depan.';
+            'date cannot be in the future.';
       }
     }
 
@@ -121,37 +136,47 @@ final class CareActionController extends AsyncNotifier<void> {
     required String catId,
     required String catName,
     required List<ScheduleInput> inputs,
-    required ReminderOption reminder,
+    ReminderOption? reminder,
+    List<ReminderOption>? reminders,
   }) async {
     final ownerId = ref.read(currentUserIdProvider);
     if (ownerId == null) return const ScheduleFailed(_sessionMessage);
     if (inputs.isEmpty) {
-      return const ScheduleInvalid(['Isi minimal satu tanggal jadwal.']);
+      return const ScheduleInvalid(['Fill in at least one schedule date.']);
     }
+
+    final activeReminders = (reminders ??
+            (reminder != null ? [reminder] : const [ReminderOption.none]))
+        .where((o) => o != ReminderOption.none)
+        .toSet()
+        .toList()
+      ..sort((a, b) => (b.daysBefore ?? -1).compareTo(a.daysBefore ?? -1));
 
     final now = DateTime.now();
     final today = AppDateUtils.dateOnly(now);
     final scheduleRepo = ref.read(scheduleRepositoryProvider);
     final careRepo = ref.read(careRecordRepositoryProvider);
 
+    List<Schedule> activeExisting = const [];
+    try {
+      final existingSchedules = await scheduleRepo.watchSchedulesByCat(ownerId: ownerId, catId: catId).first.timeout(const Duration(seconds: 5));
+      activeExisting = existingSchedules.where((s) => s.isActive).toList();
+    } catch (_) {}
+
+    final tomorrow = today.add(const Duration(days: 1));
+    final seenKeys = <String>{};
     final errors = <String>[];
     for (final input in inputs) {
       final label = careTypeLabel(input.careType, customName: input.customName);
-      if (AppDateUtils.isBeforeDay(input.nextDate, today)) {
-        errors.add('$label: tanggal tidak boleh sebelum hari ini.');
-        continue;
-      }
-      final last = await careRepo.getLatestRecord(
-        ownerId: ownerId,
-        catId: catId,
-        careType: input.careType,
-        customName: input.customName,
-      );
-      final error = Validators.dateNotBefore(
-        input.nextDate,
-        last?.performedDate,
-        message: '$label: tanggal tidak boleh sebelum tanggal terakhir.',
-      );
+      final customKey = input.careType == CareType.custom ? (input.customName ?? '').trim().toLowerCase() : '';
+      final dateKey = AppDateUtils.formatDate(input.nextDate);
+      final key = '${input.careType.value}|$customKey|$dateKey';
+      if (!seenKeys.add(key)) { errors.add('Duplicate $label schedule for $dateKey.'); continue; }
+      final isDuplicate = activeExisting.any((s) => s.careType == input.careType && AppDateUtils.isSameDay(s.nextDate, input.nextDate) && (input.careType != CareType.custom || (s.customName ?? '').trim().toLowerCase() == customKey));
+      if (isDuplicate) { errors.add('$label schedule for $dateKey already exists.'); continue; }
+      if (AppDateUtils.isBeforeDay(input.nextDate, tomorrow)) { errors.add('$label: date must be at least 1 day from today (starting tomorrow).'); continue; }
+      final last = await careRepo.getLatestRecord(ownerId: ownerId, catId: catId, careType: input.careType, customName: input.customName);
+      final error = Validators.dateNotBefore(input.nextDate, last?.performedDate, message: '$label: date cannot be before the last performed date.');
       if (error != null) errors.add(error);
     }
     if (errors.isNotEmpty) return ScheduleInvalid(errors);
@@ -159,67 +184,62 @@ final class CareActionController extends AsyncNotifier<void> {
     state = const AsyncLoading();
     try {
       final notifications = await _notifications();
-      final wantsReminder = reminder != ReminderOption.none;
+      final wantsReminder = activeReminders.isNotEmpty;
       final permissionOk =
           !wantsReminder || await notifications.requestPermission();
 
       var remindersScheduled = 0;
       final summaryLabels = <String>[];
       for (final input in inputs) {
-        final existing = await scheduleRepo.getSchedule(
-          ownerId: ownerId,
-          catId: catId,
-          careType: input.careType,
-          customName: input.customName,
-        );
+        final label = careTypeLabel(input.careType, customName: input.customName);
+        final notifIds = <String>[];
 
-        final oldId = existing?.localNotificationId;
-        if (oldId != null) await notifications.cancelReminder(oldId);
-
-        final at = ReminderPlanner.reminderAt(
-          nextDate: input.nextDate,
-          option: reminder,
-          now: now,
-        );
-        final shouldRemind = wantsReminder && permissionOk && at != null;
-        final newId = shouldRemind ? notifications.newNotificationId() : null;
+        if (wantsReminder && permissionOk) {
+          for (final opt in activeReminders) {
+            final at = ReminderPlanner.reminderAt(
+              nextDate: input.nextDate,
+              option: opt,
+              now: now,
+            );
+            if (at == null) continue;
+            final notifId = notifications.newNotificationId();
+            final scheduled = await notifications.scheduleReminder(
+              localNotificationId: notifId,
+              scheduledAt: at,
+              title: _reminderTitle,
+              body: '$label for $catName on ${AppDateUtils.formatDate(input.nextDate)}',
+            );
+            if (scheduled) {
+              notifIds.add(notifId);
+              remindersScheduled++;
+            }
+          }
+        }
 
         final schedule = Schedule(
-          scheduleId: existing?.scheduleId ?? scheduleRepo.newId(),
+          scheduleId: scheduleRepo.newId(),
           catId: catId,
           ownerId: ownerId,
           careType: input.careType,
           customName: input.customName,
           nextDate: AppDateUtils.dateOnly(input.nextDate),
-          reminderOption: reminder,
-          localNotificationId: newId,
+          reminderOptions:
+              wantsReminder ? activeReminders : const [ReminderOption.none],
+          localNotificationId: notifIds.isEmpty ? null : notifIds.first,
+          localNotificationIds: notifIds,
           isActive: true,
           updatedAt: now,
         );
-        if (existing == null) {
-          await scheduleRepo.createSchedule(schedule);
-        } else {
-          await scheduleRepo.updateSchedule(schedule);
-        }
-
-        final label = careTypeLabel(input.careType, customName: input.customName);
+        await scheduleRepo.createSchedule(schedule);
         summaryLabels.add('$label (${AppDateUtils.formatDate(input.nextDate)})');
-
-        if (shouldRemind) {
-          final scheduled = await notifications.scheduleReminder(
-            localNotificationId: newId!,
-            scheduledAt: at,
-            title: _reminderTitle,
-            body: '$label untuk $catName pada ${AppDateUtils.formatDate(input.nextDate)}',
-          );
-          if (scheduled) remindersScheduled++;
-        }
       }
 
       if (wantsReminder && permissionOk && summaryLabels.isNotEmpty) {
+        final reminderText =
+            activeReminders.map((o) => reminderLabel(o.value)).join(', ');
         await notifications.showImmediateNotification(
-          title: 'Jadwal perawatan $catName aktif',
-          body: '${summaryLabels.join(', ')} • Pengingat: ${reminderLabel(reminder.value)}',
+          title: 'Active care schedule for $catName',
+          body: '${summaryLabels.join(', ')} • Reminder: $reminderText',
         );
       }
 
@@ -262,6 +282,43 @@ final class CareActionController extends AsyncNotifier<void> {
         await _deactivate(schedule, now);
       });
 
+  Future<String?> resolvePastSchedule({
+    required Schedule schedule,
+    required bool completed,
+  }) async {
+    if (completed) {
+      return completeSchedule(schedule);
+    }
+    ref.read(missedScheduleIdsProvider.notifier).add(schedule.scheduleId);
+    return _run(() async {
+      final repo = ref.read(careRecordRepositoryProvider);
+      final now = DateTime.now();
+      final baseLabel =
+          careTypeLabel(schedule.careType, customName: schedule.customName);
+      final missedTag = '$baseLabel [MISSED]';
+      final exists = await repo.hasRecordOn(
+        ownerId: schedule.ownerId,
+        catId: schedule.catId,
+        careType: schedule.careType,
+        customName: missedTag,
+        performedDate: schedule.nextDate,
+      );
+      if (!exists) {
+        await repo.addRecord(
+          CareRecord(
+            careRecordId: repo.newId(),
+            catId: schedule.catId,
+            ownerId: schedule.ownerId,
+            careType: schedule.careType,
+            customName: missedTag,
+            performedDate: schedule.nextDate,
+            createdAt: now,
+          ),
+        );
+      }
+    });
+  }
+
   Future<String?> cancelSchedule(Schedule schedule) => _run(() async {
         if (!schedule.isActive) return;
         await _deactivate(schedule, DateTime.now());
@@ -269,8 +326,9 @@ final class CareActionController extends AsyncNotifier<void> {
 
   Future<String?> deleteSchedule(Schedule schedule) => _run(() async {
         final notifications = await _notifications();
-        final oldId = schedule.localNotificationId;
-        if (oldId != null) await notifications.cancelReminder(oldId);
+        for (final oldId in schedule.allNotificationIds) {
+          await notifications.cancelReminder(oldId);
+        }
         await ref.read(scheduleRepositoryProvider).deleteSchedule(schedule.scheduleId);
       });
 
