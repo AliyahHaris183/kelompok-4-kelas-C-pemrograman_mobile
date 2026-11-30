@@ -8,7 +8,7 @@ import 'package:catlendar/features/care/presentation/utils/care_labels.dart';
 /// Label Last (riwayat, CARE_RECORD) atau Next (jadwal, SCHEDULE).
 enum SummaryKind { last, next }
 
-/// Satu entri pada Summary dan daftar aktivitas kalender.
+/// Satu entri on Summary dan daftar aktivitas kalender.
 class SummaryEntry {
   const SummaryEntry({
     required this.date,
@@ -32,7 +32,7 @@ class SummaryEntry {
   final String? avatarId;
   final String? catColor;
 
-  /// Terisi untuk entri Next, agar layar bisa menyelesaikan atau membatalkannya.
+  /// Terisi for entri Next, agar layar bisa menyelesaikan atau membatalkannya.
   final Schedule? schedule;
 
   /// Jadwal Next yang tanggalnya sudah lewat tetapi belum diselesaikan (OI-05).
@@ -41,7 +41,7 @@ class SummaryEntry {
   String get label => careTypeLabel(careType, customName: customName);
 }
 
-/// Menggabungkan jadwal aktif dan riwayat menjadi entri yang diurutkan per tanggal.
+/// Menggabungkan jadwal dan riwayat menjadi entri yang diurutkan per tanggal.
 ///
 /// Jadwal yang sudah selesai atau dibatalkan (is_active = false) tidak ditampilkan
 /// sebagai Next. Entri yatim (kucing sudah tidak ada) dilewati.

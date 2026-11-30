@@ -78,11 +78,11 @@ void showOverdueScheduleCard({
 
   final catEntries = allEntries.where((e) => e.catId == overdueEntry.catId).toList();
   final overdueList =
-      catEntries.where((e) => e.kind == SummaryKind.next && e.overdue).toList();
+      catEntries.where((e) => e.overdue).toList();
   final upcomingList =
       catEntries.where((e) => e.kind == SummaryKind.next && !e.overdue).toList();
   final historyList =
-      catEntries.where((e) => e.kind == SummaryKind.last).toList().reversed.toList();
+      catEntries.where((e) => e.kind == SummaryKind.last && !e.overdue).toList().reversed.toList();
 
   showModalBottomSheet<void>(
     context: context,
@@ -171,7 +171,7 @@ void showOverdueScheduleCard({
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Next ${overdueEntry.label.toLowerCase()}',
+                        '${overdueEntry.kind == SummaryKind.next ? 'Next' : 'Missed'} ${overdueEntry.label.toLowerCase()}',
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
@@ -219,7 +219,7 @@ void showOverdueScheduleCard({
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 4),
                                 child: Text(
-                                  '• Next ${item.label.toLowerCase()} — ${AppDateUtils.formatDate(item.date)}',
+                                  '• Next ${item.label.toLowerCase()} - ${AppDateUtils.formatDate(item.date)}',
                                   style: const TextStyle(
                                     color: Color(0xFF7F0000),
                                     fontSize: 13,
@@ -245,7 +245,7 @@ void showOverdueScheduleCard({
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 4),
                                 child: Text(
-                                  '• Last ${item.label.toLowerCase()} — ${AppDateUtils.formatDate(item.date)}',
+                                  '• Last ${item.label.toLowerCase()} - ${AppDateUtils.formatDate(item.date)}',
                                   style: const TextStyle(
                                     color: Color(0xFF7F0000),
                                     fontSize: 13,
@@ -257,46 +257,24 @@ void showOverdueScheduleCard({
                 ),
                 if (overdueEntry.schedule != null) ...[
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFFB71C1C),
-                            side: const BorderSide(color: Color(0xFFD32F2F)),
-                          ),
-                          onPressed: () {
-                            Navigator.of(sheetCtx).pop();
-                            runScheduleAction(
-                              context,
-                              ref,
-                              overdueEntry.schedule!,
-                              ScheduleAction.edit,
-                            );
-                          },
-                          child: const Text('Reschedule'),
-                        ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFD32F2F),
+                        foregroundColor: Colors.white,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFFD32F2F),
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () {
-                            Navigator.of(sheetCtx).pop();
-                            runScheduleAction(
-                              context,
-                              ref,
-                              overdueEntry.schedule!,
-                              ScheduleAction.complete,
-                            );
-                          },
-                          child: const Text('Mark Complete'),
-                        ),
-                      ),
-                    ],
+                      onPressed: () {
+                        Navigator.of(sheetCtx).pop();
+                        runScheduleAction(
+                          context,
+                          ref,
+                          overdueEntry.schedule!,
+                          ScheduleAction.edit,
+                        );
+                      },
+                      child: const Text('Reschedule'),
+                    ),
                   ),
                 ],
               ],
@@ -464,7 +442,7 @@ class _SummaryTile extends StatelessWidget {
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         title: Text(
-          '${isNext ? 'Next' : 'Last'} ${entry.label.toLowerCase()}',
+          '${isNext ? 'Next' : (isOverdue ? 'Missed' : 'Last')} ${entry.label.toLowerCase()}',
           style: theme.textTheme.bodyLarge?.copyWith(
             fontWeight: FontWeight.w600,
             color: isOverdue ? const Color(0xFFB71C1C) : null,

@@ -1,4 +1,4 @@
-/// Nilai reminder_option pada ERD: none, a_week, 3_days, 1_day, d_day.
+/// Nilai reminder_option on ERD: none, a_week, 3_days, 1_day, d_day.
 enum ReminderOption {
   none('none'),
   aWeek('a_week'),

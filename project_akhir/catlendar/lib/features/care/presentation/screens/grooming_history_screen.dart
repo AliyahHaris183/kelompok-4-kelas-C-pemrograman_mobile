@@ -88,12 +88,12 @@ class _GroomingHistoryScreenState extends ConsumerState<GroomingHistoryScreen> {
   Future<void> _saveOnly() async {
     final name = _customName.text.trim();
     if (_customDate != null && name.isEmpty) {
-      _snack('Nama custom event wajib diisi.');
+      _snack('Custom event name is required.');
       return;
     }
     final inputs = _collectInputs();
     if (inputs.isEmpty) {
-      _snack('Pilih minimal satu tanggal riwayat.');
+      _snack('Select at least one history date.');
       return;
     }
 
@@ -108,14 +108,14 @@ class _GroomingHistoryScreenState extends ConsumerState<GroomingHistoryScreen> {
       _snack(error);
       return;
     }
-    _snack('${inputs.length} riwayat perawatan tersimpan.');
+    _snack('${inputs.length} care record(s) saved.');
     _handleBack();
   }
 
   Future<void> _continue() async {
     final name = _customName.text.trim();
     if (_customDate != null && name.isEmpty) {
-      _snack('Nama custom event wajib diisi.');
+      _snack('Custom event name is required.');
       return;
     }
 
@@ -151,7 +151,7 @@ class _GroomingHistoryScreenState extends ConsumerState<GroomingHistoryScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Kembali',
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back),
           onPressed: _handleBack,
         ),
@@ -176,7 +176,7 @@ class _GroomingHistoryScreenState extends ConsumerState<GroomingHistoryScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Semua opsional. Setiap tanggal menjadi satu riwayat baru.',
+              'All fields are optional. Each date creates a new history entry.',
               style: theme.textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
@@ -199,27 +199,55 @@ class _GroomingHistoryScreenState extends ConsumerState<GroomingHistoryScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            TextField(
-              controller: _customName,
-              decoration: const InputDecoration(
-                hintText: 'Custom event (nama kegiatan)',
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0xFFD0D0D0)),
               ),
-            ),
-            const SizedBox(height: 12),
-            CareDateField(
-              label: 'Last custom event',
-              icon: careTypeIcon(CareType.custom),
-              value: _customDate,
-              onPick: () async {
-                final picked = await pickCareDate(
-                  context,
-                  initial: _customDate,
-                  firstDate: _firstAllowed(),
-                  lastDate: _lastAllowed(),
-                );
-                if (picked != null) setState(() => _customDate = picked);
-              },
-              onClear: () => setState(() => _customDate = null),
+              child: Row(
+                children: [
+                  Icon(careTypeIcon(CareType.custom), size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _customName,
+                      decoration: const InputDecoration(
+                        hintText: 'Last custom event (activity name)',
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(vertical: 10),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final picked = await pickCareDate(
+                        context,
+                        initial: _customDate,
+                        firstDate: _firstAllowed(),
+                        lastDate: _lastAllowed(),
+                      );
+                      if (picked != null) setState(() => _customDate = picked);
+                    },
+                    child: Text(
+                      _customDate == null
+                          ? 'Pick date'
+                          : AppDateUtils.formatDate(_customDate!),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  if (_customDate != null)
+                    IconButton(
+                      tooltip: 'Clear date',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() => _customDate = null),
+                    ),
+                ],
+              ),
             ),
             const SizedBox(height: 28),
             FilledButton(

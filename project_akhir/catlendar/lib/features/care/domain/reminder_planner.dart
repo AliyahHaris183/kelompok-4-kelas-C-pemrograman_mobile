@@ -2,7 +2,7 @@ import 'package:catlendar/features/care/data/models/reminder_option.dart';
 
 /// Menghitung waktu pengingat lokal (FR-42, FR-70).
 ///
-/// Pengingat dikirim pukul [reminderHour] waktu perangkat pada hari
+/// Pengingat dikirim pukul [reminderHour] waktu perangkat on hari
 /// (next_date dikurangi pilihan hari). Jam ini asumsi tim dan belum
 /// diputuskan di dokumen desain.
 abstract final class ReminderPlanner {

@@ -13,6 +13,7 @@ import 'package:catlendar/core/widgets/cat_avatar.dart';
 import 'package:catlendar/features/auth/presentation/providers/auth_providers.dart';
 import 'package:catlendar/features/cats/presentation/providers/cat_providers.dart';
 import 'package:catlendar/shared/widgets/avatar_image.dart';
+import 'package:catlendar/features/care/presentation/widgets/past_schedule_prompt.dart';
 
 const _fallbackCatFacts = [
   'Cats spend about 70% of their lives sleeping, which is around 13 to 16 hours a day.',
@@ -83,7 +84,8 @@ class HomeScreen extends ConsumerWidget {
     ];
     final userSubtitle = subtitleParts.join(' • ');
 
-    return Scaffold(
+    return PastSchedulePromptListener(
+      child: Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -348,6 +350,7 @@ class HomeScreen extends ConsumerWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

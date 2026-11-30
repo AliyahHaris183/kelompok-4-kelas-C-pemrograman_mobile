@@ -13,7 +13,7 @@ abstract class ScheduleRepository {
     required String catId,
   });
 
-  /// Jadwal yang sudah ada untuk jenis perawatan tertentu, atau null.
+  /// Jadwal yang sudah ada for jenis perawatan tertentu, atau null.
   Future<Schedule?> getSchedule({
     required String ownerId,
     required String catId,
