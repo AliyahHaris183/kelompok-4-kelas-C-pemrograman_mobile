@@ -88,7 +88,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       // ---- Cats & Home (Orang 2) ----
-      // Urutan penting: /cats/add dan /cats/summary harus sebelum /cats/:catId.
       _route(AppRoutes.home, (context, state) => const cats_home.HomeScreen()),
       _route(AppRoutes.addCat, (context, state) => const AddCatScreen()),
       _route(
@@ -105,6 +104,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         AppRoutes.editCat,
         (context, state) => EditCatScreen(
           catId: state.pathParameters[AppRoutes.catIdParam]!,
+          scrollToMedical: state.uri.queryParameters['section'] == 'medical',
         ),
       ),
 

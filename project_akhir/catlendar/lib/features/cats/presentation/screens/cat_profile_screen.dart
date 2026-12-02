@@ -139,6 +139,7 @@ class CatProfileScreen extends ConsumerWidget {
                         onPressed: () => context.push(
                           AppRoutes.editCat.location(
                             pathParameters: {AppRoutes.catIdParam: catId},
+                            queryParameters: const {'section': 'medical'},
                           ),
                         ),
                       ),
@@ -164,9 +165,10 @@ class CatProfileScreen extends ConsumerWidget {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: histories.map((h) {
-                            final text = (h.notes != null && h.notes!.isNotEmpty)
-                                ? '• ${h.conditionName} — ${h.notes}'
-                                : '• ${h.conditionName}';
+                            final text =
+                                (h.notes != null && h.notes!.isNotEmpty)
+                                    ? '• ${h.conditionName} — ${h.notes}'
+                                    : '• ${h.conditionName}';
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 4.0),
                               child: Text(
@@ -365,7 +367,8 @@ class CatProfileScreen extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(28),
                     ),
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 20),
                       leading: const Icon(
                         Icons.calendar_month_outlined,
                         color: Color(0xFF111111),
@@ -395,7 +398,8 @@ class CatProfileScreen extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(28),
                     ),
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 20),
                       leading: const Icon(
                         Icons.summarize_outlined,
                         color: Color(0xFF111111),
@@ -472,18 +476,24 @@ class _ProfileScheduleTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: isOverdue ? const Color(0xFFFFEBEE) : const Color(0xFFF7F7F7),
+            color:
+                isOverdue ? const Color(0xFFFFEBEE) : const Color(0xFFF7F7F7),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: isOverdue ? const Color(0xFFE53935) : const Color(0xFFE5E5EA),
+              color:
+                  isOverdue ? const Color(0xFFE53935) : const Color(0xFFE5E5EA),
             ),
           ),
           child: Row(
             children: [
               Icon(
-                isOverdue ? Icons.warning_amber_rounded : Icons.event_available_outlined,
+                isOverdue
+                    ? Icons.warning_amber_rounded
+                    : Icons.event_available_outlined,
                 size: 18,
-                color: isOverdue ? const Color(0xFFD32F2F) : const Color(0xFF111111),
+                color: isOverdue
+                    ? const Color(0xFFD32F2F)
+                    : const Color(0xFF111111),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -492,16 +502,22 @@ class _ProfileScheduleTile extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: isOverdue ? const Color(0xFFB71C1C) : const Color(0xFF111111),
+                    color: isOverdue
+                        ? const Color(0xFFB71C1C)
+                        : const Color(0xFF111111),
                   ),
                 ),
               ),
               Text(
-                isOverdue ? 'Overdue • ${AppDateUtils.formatDate(date)}' : AppDateUtils.formatDate(date),
+                isOverdue
+                    ? 'Overdue • ${AppDateUtils.formatDate(date)}'
+                    : AppDateUtils.formatDate(date),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: isOverdue ? FontWeight.w700 : FontWeight.w500,
-                  color: isOverdue ? const Color(0xFFD32F2F) : const Color(0xFF6B6B6B),
+                  color: isOverdue
+                      ? const Color(0xFFD32F2F)
+                      : const Color(0xFF6B6B6B),
                 ),
               ),
             ],
